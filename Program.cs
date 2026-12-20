@@ -173,7 +173,7 @@ class Dashboard : Window {
  readonly System.Windows.Shapes.Polyline ramGraph=new(){Stroke=Brushes.MediumSeaGreen,StrokeThickness=2},gpuGraph=new(){Stroke=Brushes.MediumPurple,StrokeThickness=2};
  readonly ProgressBar gpuBar=new(){Height=7,Maximum=100},vramBar=new(){Height=7,Maximum=100};
  static FrameworkElement Graph(System.Windows.Shapes.Polyline line){var c=new Canvas{Width=300,Height=40,ClipToBounds=true};foreach(var y in new[]{10,20,30})c.Children.Add(new System.Windows.Shapes.Line{X1=0,X2=300,Y1=y,Y2=y,Stroke=Brushes.Gray,Opacity=.25});c.Children.Add(line);var panel=new StackPanel();panel.Children.Add(new Viewbox{Stretch=Stretch.Fill,Height=28,Child=c});panel.Children.Add(new TextBlock{Text="60 seconds history • 0–100%",FontSize=10,Opacity=.7});return panel;}
- static void Plot(System.Collections.Generic.Queue<double> q,System.Windows.Shapes.Polyline line,double v){q.Enqueue(Math.Clamp(v,0,100));while(q.Count>60/monitorInterval+1)q.Dequeue();line.Points=new PointCollection(q.Select((n,i)=>new Point(i*25,39-n*.38)));}
+ static void Plot(System.Collections.Generic.Queue<double> q,System.Windows.Shapes.Polyline line,double v){q.Enqueue(Math.Clamp(v,0,100));while(q.Count>13)q.Dequeue();line.Points=new PointCollection(q.Select((n,i)=>new Point(i*25,39-n*.38)));}
 
  bool sampling;
  async Task SampleUsage(){
