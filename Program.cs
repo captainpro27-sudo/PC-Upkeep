@@ -32,11 +32,18 @@ class Dashboard : Window {
  readonly System.Collections.Generic.List<Border> cards=new();
  readonly StackPanel sidebar=new(){Width=180,Margin=new Thickness(0,0,24,0)};
  readonly StackPanel header=new();
+ readonly TextBox hardware=new(){Visibility=Visibility.Collapsed,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(16)};
+ readonly TextBlock lastScan=new(){Text="No completed scan this session",Margin=new Thickness(0,0,0,10)};
+ async Task LoadHardware(){
+ hardware.Text="Reading hardware…";
+ var result=await Run("powershell.exe","-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; 'PROCESSOR'; Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List | Out-String; 'GRAPHICS'; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-String; 'MOTHERBOARD'; Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer,Product | Format-List | Out-String; 'MEMORY'; Get-CimInstance Win32_ComputerSystem | ForEach-Object { '{0:N1} GB' -f ($_.TotalPhysicalMemory/1GB) }; 'STORAGE'; Get-CimInstance Win32_DiskDrive | Select-Object Model,@{n='GB';e={[math]::Round($_.Size/1GB)}} | Format-Table -AutoSize | Out-String; 'WINDOWS'; Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber | Format-List | Out-String");
+ hardware.Text=result.Code==0?result.Output:"Hardware information unavailable. "+result.Output;
+ }
  readonly StackPanel settings=new(){Visibility=Visibility.Collapsed};
  readonly TextBox historyPage=new(){Visibility=Visibility.Collapsed,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(12)};
  readonly TextBlock pageTitle=new(){Text="Overview",FontSize=32,FontWeight=FontWeights.SemiBold};
  readonly TextBlock subtitle=new(){Text="Keep your PC up to date.",FontSize=16,Margin=new Thickness(0,4,0,20)};
- readonly TextBlock versionStatus=new(){Text="Version 0.7",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,12)};
+ readonly TextBlock versionStatus=new(){Text="Version 0.8",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,12)};
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  static string ThemePath()=>System.IO.Path.Combine(System.IO.Path.GetDirectoryName(HistoryPath())!,"theme.txt");
  void SaveTheme(){try{System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ThemePath())!);System.IO.File.WriteAllText(ThemePath(),dark?"dark":"light");}catch{versionStatus.Text="Theme preference could not be saved.";}}
@@ -44,15 +51,16 @@ class Dashboard : Window {
  void Navigate(string page){
  if(busy)return;
  grid.CommitEdit(DataGridEditingUnit.Cell,true);grid.CommitEdit(DataGridEditingUnit.Row,true);
- pageTitle.Text=page; HighlightNav();bool updates=page!="History"&&page!="Settings";
+ pageTitle.Text=page; HighlightNav();bool updates=page!="History"&&page!="Settings"&&page!="PC information";
  header.Visibility=updates?Visibility.Visible:Visibility.Collapsed;grid.Visibility=updates?Visibility.Visible:Visibility.Collapsed;
  settings.Visibility=page=="Settings"?Visibility.Visible:Visibility.Collapsed;historyPage.Visibility=page=="History"?Visibility.Visible:Visibility.Collapsed;
  if(updates){filter.SelectedItem=page=="Apps"?"App":page=="Drivers"?"Driver":page=="Windows"?"Windows":"All";CollectionViewSource.GetDefaultView(rows).Refresh();}
+ hardware.Visibility=page=="PC information"?Visibility.Visible:Visibility.Collapsed;if(page=="PC information")_=LoadHardware();
  if(page=="History"){try{historyPage.Text=System.IO.File.Exists(HistoryPath())?System.IO.File.ReadAllText(HistoryPath()):"No installation attempts yet.";}catch(Exception e){historyPage.Text=e.Message;}}
  }
  async Task CheckVersion(){
  versionStatus.Text="Checking GitHub…";
- try{using var client=new System.Net.Http.HttpClient(){Timeout=TimeSpan.FromSeconds(15)};client.DefaultRequestHeaders.UserAgent.ParseAdd("PCUpkeep/0.7");var json=await client.GetStringAsync("https://api.github.com/repos/captainpro27-sudo/PC-Upkeep/releases/latest");using var doc=JsonDocument.Parse(json);var tag=doc.RootElement.GetProperty("tag_name").GetString()??"";versionStatus.Text=Version.TryParse(tag.TrimStart('v','V'),out var v)?(v>new Version(0,7)?"New release available: "+tag:"You are up to date with published releases."):"Latest release: "+tag;}catch(System.Net.Http.HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound){versionStatus.Text="No formal GitHub releases yet. Use View builds for previews.";}catch{versionStatus.Text="Version check unavailable. Try again later.";}
+ try{using var client=new System.Net.Http.HttpClient(){Timeout=TimeSpan.FromSeconds(15)};client.DefaultRequestHeaders.UserAgent.ParseAdd("PCUpkeep/0.8");var json=await client.GetStringAsync("https://api.github.com/repos/captainpro27-sudo/PC-Upkeep/releases/latest");using var doc=JsonDocument.Parse(json);var tag=doc.RootElement.GetProperty("tag_name").GetString()??"";versionStatus.Text=Version.TryParse(tag.TrimStart('v','V'),out var v)?(v>new Version(0,8)?"New release available: "+tag:"You are up to date with published releases."):"Latest release: "+tag;}catch(System.Net.Http.HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound){versionStatus.Text="No formal GitHub releases yet. Use View builds for previews.";}catch{versionStatus.Text="Version check unavailable. Try again later.";}
  }
  readonly TextBlock counts=new(){FontSize=20,Margin=new Thickness(0,0,0,18)};
  bool dark=false;
@@ -65,15 +73,15 @@ class Dashboard : Window {
  readonly TextBlock status=new(){Text="Ready to scan",FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,16)};
  readonly DataGrid grid=new(){AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,HeadersVisibility=DataGridHeadersVisibility.Column,RowHeight=42,HorizontalGridLinesBrush=new SolidColorBrush(Color.FromRgb(225,230,236)),GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,Background=Brushes.White,BorderThickness=new Thickness(0),FontSize=15};
  public Dashboard(){
- Title="PC Upkeep 0.7"; Width=1200; Height=760; MinWidth=950; MinHeight=420; FontFamily=new FontFamily("Segoe UI"); Background=new SolidColorBrush(Color.FromRgb(245,247,250));
+ Title="PC Upkeep 0.8"; Width=1200; Height=760; MinWidth=950; MinHeight=420; FontFamily=new FontFamily("Segoe UI"); Background=new SolidColorBrush(Color.FromRgb(245,247,250));
  var shell=new DockPanel{Margin=new Thickness(24)};Content=shell;DockPanel.SetDock(sidebar,Dock.Left);shell.Children.Add(sidebar);
  sidebar.Children.Add(new TextBlock{Text="PC Upkeep",FontSize=23,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,24)});
- foreach(var page in new[]{"Overview","Apps","Drivers","Windows","History","Settings"}){var b=new Button{Content=page,Padding=new Thickness(12),Margin=new Thickness(0,0,0,8),HorizontalContentAlignment=HorizontalAlignment.Left};b.Click+=(_,_)=>Navigate(page);nav[page]=b;sidebar.Children.Add(b);}
+ foreach(var page in new[]{"Overview","Apps","Drivers","Windows","PC information","History","Settings"}){var b=new Button{Content=page,Padding=new Thickness(12),Margin=new Thickness(0,0,0,8),HorizontalContentAlignment=HorizontalAlignment.Left};b.Click+=(_,_)=>Navigate(page);nav[page]=b;sidebar.Children.Add(b);}
  var root=new DockPanel();shell.Children.Add(root);
  var heading=new StackPanel();heading.Children.Add(pageTitle);heading.Children.Add(subtitle);DockPanel.SetDock(heading,Dock.Top);root.Children.Add(heading);
  DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
  var summary=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,0,0,16)};
- foreach(var kind in new[]{"App","Driver","Windows"}){var number=new TextBlock{Text="—",FontSize=30,FontWeight=FontWeights.SemiBold};totals[kind]=number;var panel=new StackPanel();panel.Children.Add(number);panel.Children.Add(new TextBlock{Text=kind=="Windows"?"Windows updates":kind+" updates",FontSize=14});var card=new Border{CornerRadius=new CornerRadius(10),Padding=new Thickness(16),Margin=new Thickness(0,0,10,0),Child=panel};cards.Add(card);summary.Children.Add(card);}header.Children.Add(summary);
+ foreach(var kind in new[]{"App","Driver","Windows"}){var number=new TextBlock{Text="—",FontSize=30,FontWeight=FontWeights.SemiBold};totals[kind]=number;var panel=new StackPanel();panel.Children.Add(number);panel.Children.Add(new TextBlock{Text=kind=="Windows"?"Windows updates":kind+" updates",FontSize=14});var card=new Border{CornerRadius=new CornerRadius(10),Padding=new Thickness(16),Margin=new Thickness(0,0,10,0),Child=panel};cards.Add(card);summary.Children.Add(card);}header.Children.Add(summary);header.Children.Add(lastScan);
  var actions=new WrapPanel(); header.Children.Add(actions); actions.Children.Add(scan); actions.Children.Add(install); filter.Visibility=Visibility.Collapsed;
  var select=new Button{Content="Select visible apps",Padding=new Thickness(12,8,12,8),Margin=new Thickness(8,0,0,0)};
  var clear=new Button{Content="Clear selection",Padding=new Thickness(12,8,12,8),Margin=new Thickness(8,0,0,0)};
@@ -88,16 +96,16 @@ class Dashboard : Window {
  grid.Columns.Add(new DataGridCheckBoxColumn{Header="Select",Binding=new Binding("Selected"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},Width=65});
   Col("Name","Name",new DataGridLength(1,DataGridLengthUnitType.Star)); Col("Type","Type",110); Col("Installed","Current",160); Col("Available","Available",160); Col("Status","Result",115);
  
- grid.ItemsSource=rows; CollectionViewSource.GetDefaultView(rows).Filter=o=>o is UpdateRow row && (filter.SelectedItem as string=="All"||row.Type==(filter.SelectedItem as string)); var pages=new Grid();root.Children.Add(pages);pages.Children.Add(grid);pages.Children.Add(historyPage);pages.Children.Add(settings);
- settings.Children.Add(new TextBlock{Text="Appearance",FontSize=20,Margin=new Thickness(0,0,0,12)});var theme=new Button{Content="Toggle light / dark mode",Padding=new Thickness(16),HorizontalAlignment=HorizontalAlignment.Left};settings.Children.Add(theme);theme.Click+=(_,_)=>{ApplyTheme(!dark);SaveTheme();};settings.Children.Add(versionStatus);var check=new Button{Content="Check for new release",Padding=new Thickness(12),HorizontalAlignment=HorizontalAlignment.Left};settings.Children.Add(check);check.Click+=async (_,_)=>await CheckVersion();AddLink(settings,"View preview builds","https://github.com/captainpro27-sudo/PC-Upkeep/actions");AddLink(settings,"Download latest published release","https://github.com/captainpro27-sudo/PC-Upkeep/releases/latest");AddLink(settings,"Manufacturer driver guidance","https://support.microsoft.com/windows/update-drivers-manually-in-windows-ec62f46c-ff14-c91d-eead-d7126dc1f7b6");
+ grid.ItemsSource=rows; CollectionViewSource.GetDefaultView(rows).Filter=o=>o is UpdateRow row && (filter.SelectedItem as string=="All"||row.Type==(filter.SelectedItem as string)); var pages=new Grid();root.Children.Add(pages);pages.Children.Add(grid);pages.Children.Add(historyPage);pages.Children.Add(settings);pages.Children.Add(hardware);
+ settings.Children.Add(new TextBlock{Text="Appearance",FontSize=20,Margin=new Thickness(0,0,0,12)});var theme=new Button{Content="Toggle light / dark mode",Padding=new Thickness(16),HorizontalAlignment=HorizontalAlignment.Left};settings.Children.Add(theme);theme.Click+=(_,_)=>{ApplyTheme(!dark);SaveTheme();};settings.Children.Add(versionStatus);var check=new Button{Content="Check for new release",Padding=new Thickness(12),HorizontalAlignment=HorizontalAlignment.Left};settings.Children.Add(check);check.Click+=async (_,_)=>await CheckVersion();AddLink(settings,"View preview builds","https://github.com/captainpro27-sudo/PC-Upkeep/actions");AddLink(settings,"Download latest published release","https://github.com/captainpro27-sudo/PC-Upkeep/releases/latest");AddLink(settings,"NVIDIA official drivers","https://www.nvidia.com/Download/index.aspx");AddLink(settings,"AMD official drivers","https://www.amd.com/en/support/download/drivers.html");AddLink(settings,"Intel official drivers","https://www.intel.com/content/www/us/en/download-center/home.html");AddLink(settings,"Manufacturer driver guidance","https://support.microsoft.com/windows/update-drivers-manually-in-windows-ec62f46c-ff14-c91d-eead-d7126dc1f7b6");
  Closing+=(_,e)=>{if(busy){e.Cancel=true;MessageBox.Show("Please wait for the current operation to finish.");}};
- ApplyTheme(ReadTheme()); SourceInitialized+=(_,_)=>ApplyTheme(dark);
+ try{var p=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(ThemePath())!,"window.txt");var a=System.IO.File.ReadAllText(p).Split('|');if(a.Length==2&&double.TryParse(a[0],out var ww)&&double.TryParse(a[1],out var hh)){Width=Math.Clamp(ww,MinWidth,Math.Max(MinWidth,SystemParameters.WorkArea.Width));Height=Math.Clamp(hh,MinHeight,Math.Max(MinHeight,SystemParameters.WorkArea.Height));}}catch{} Closed+=(_,_)=>{try{System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ThemePath())!);System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(ThemePath())!,"window.txt"),RestoreBounds.Width+"|"+RestoreBounds.Height);}catch{}}; ApplyTheme(ReadTheme()); SourceInitialized+=(_,_)=>ApplyTheme(dark);
  scan.Click+=async (_,_)=>await Scan(); Loaded+=async (_,_)=>{await Scan();await CheckVersion();};
  }
  void HighlightNav(){foreach(var pair in nav){pair.Value.Background=new SolidColorBrush(pair.Key==pageTitle.Text?(dark?Color.FromRgb(48,65,84):Color.FromRgb(219,234,250)):(dark?Color.FromRgb(40,43,48):Colors.White));}}
  void ApplyTheme(bool value){
  dark=value; var bg=new SolidColorBrush(value?Color.FromRgb(28,30,34):Color.FromRgb(245,247,250));var surface=new SolidColorBrush(value?Color.FromRgb(40,43,48):Colors.White);var fg=value?Brushes.WhiteSmoke:Brushes.Black;
- Background=bg;Foreground=fg;subtitle.Foreground=value?Brushes.LightGray:Brushes.DimGray;historyPage.Background=surface;historyPage.Foreground=fg;try{int flag=value?1:0;var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;if(hwnd!=IntPtr.Zero)DwmSetWindowAttribute(hwnd,20,ref flag,4);}catch{}grid.Background=surface;grid.Foreground=fg;grid.RowBackground=surface;grid.AlternatingRowBackground=new SolidColorBrush(value?Color.FromRgb(48,51,56):Color.FromRgb(249,250,252));grid.HorizontalGridLinesBrush=new SolidColorBrush(value?Color.FromRgb(65,68,72):Color.FromRgb(225,230,236));
+ Background=bg;Foreground=fg;subtitle.Foreground=value?Brushes.LightGray:Brushes.DimGray;historyPage.Background=surface;historyPage.Foreground=fg;hardware.Background=surface;hardware.Foreground=fg;try{int flag=value?1:0;var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;if(hwnd!=IntPtr.Zero)DwmSetWindowAttribute(hwnd,20,ref flag,4);}catch{}grid.Background=surface;grid.Foreground=fg;grid.RowBackground=surface;grid.AlternatingRowBackground=new SolidColorBrush(value?Color.FromRgb(48,51,56):Color.FromRgb(249,250,252));grid.HorizontalGridLinesBrush=new SolidColorBrush(value?Color.FromRgb(65,68,72):Color.FromRgb(225,230,236));
  var rowStyle=new Style(typeof(DataGridRow));rowStyle.Setters.Add(new Setter(Control.ForegroundProperty,fg));grid.RowStyle=rowStyle;
  var head=new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));head.Setters.Add(new Setter(Control.BackgroundProperty,bg));head.Setters.Add(new Setter(Control.ForegroundProperty,fg));head.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(8)));grid.ColumnHeaderStyle=head;
  var style=new Style(typeof(Button));style.Setters.Add(new Setter(Control.BackgroundProperty,surface));style.Setters.Add(new Setter(Control.ForegroundProperty,fg));style.Setters.Add(new Setter(Control.BorderBrushProperty,grid.HorizontalGridLinesBrush));
@@ -134,6 +142,7 @@ class Dashboard : Window {
  else try{foreach(var item in JsonDocument.Parse(win.Output.Trim()).RootElement.EnumerateArray()){rows.Add(new UpdateRow{Name=item.GetProperty("Name").GetString()??"",Id=item.GetProperty("Id").GetString()??"",Revision=item.GetProperty("Revision").GetInt32(),Type=item.GetProperty("Type").GetString()??"",Available=DriverLabel(item.GetProperty("Name").GetString()??"",item.GetProperty("Available").GetString()??"—")});}}catch{warnings.Add("Windows update results could not be read.");}
  foreach(var pair in totals)pair.Value.Text=rows.Count(x=>x.Type==pair.Key).ToString();
  counts.Text=$"{rows.Count(x=>x.Type=="App")} apps    •    {rows.Count(x=>x.Type=="Driver")} drivers    •    {rows.Count(x=>x.Type=="Windows")} Windows updates";
+ if(warnings.Count==0)lastScan.Text="Last successful scan: "+DateTime.Now.ToString("g");
  status.Text=rows.Count+" available update(s) found."+ (warnings.Count>0?"\n"+string.Join("\n",warnings):"")+" Microsoft Store apps are checked separately. Optional drivers require manual selection.";
  }finally{busy=false;install.IsEnabled=true;scan.IsEnabled=true;scan.Content="Scan for updates";progress.Visibility=Visibility.Collapsed;}
  }
